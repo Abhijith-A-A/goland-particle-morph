@@ -89,7 +89,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative bg-[#F7F5F0] text-[#1C1C1A]">
+      <div className="relative bg-[#FAF9F6] text-[#1C1C1A]">
         {/* Fixed full-screen particle canvas — wide empty margins around centered room */}
         <ParticleRoomMorph
           rooms={ROOMS}
@@ -112,7 +112,7 @@ export function App() {
               GO.Land
             </a>
             <span className="hidden text-[12.5px] font-medium text-[#5F5C55] sm:inline">
-              Scroll to dissolve &amp; reform each room
+              Scroll past 70% to break room into particles
             </span>
             <button
               type="button"
@@ -133,7 +133,7 @@ export function App() {
           id="top"
           aria-label="Scroll through GO.Land rooms"
           className="relative z-0"
-          style={{ height: `${ROOMS.length * 125}vh` }}
+          style={{ height: `${ROOMS.length * 145}vh` }}
         />
 
         {/* Minimal floating bottom HUD centered under the living room */}

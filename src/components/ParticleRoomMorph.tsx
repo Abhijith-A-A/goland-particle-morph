@@ -201,14 +201,24 @@ export function ParticleRoomMorph({
       const render = () => {
         time += 0.016
         const target = Math.max(0, Math.min(rooms.length - 1, progressRef.current))
-        smoothProgress += (target - smoothProgress) * (reduceMotion ? 1 : 0.095)
+        smoothProgress += (target - smoothProgress) * (reduceMotion ? 1 : 0.14)
 
         const fromIdx = Math.min(rooms.length - 1, Math.floor(smoothProgress))
         const toIdx = Math.min(rooms.length - 1, fromIdx + 1)
         const rawT = smoothProgress - fromIdx // 0 .. 1
 
-        // Notify parent active chapter cleanly
-        const nearest = Math.round(smoothProgress)
+        // 70% hold plateau: room stays 100% razor-sharp until scroll passes 70%,
+        // then ONLY between 0.70 .. 1.00 does it shatter into particles & reform!
+        const HOLD_THRESHOLD = 0.7
+        const morphT =
+          fromIdx === toIdx
+            ? 0
+            : rawT <= HOLD_THRESHOLD
+              ? 0
+              : Math.min(1, (rawT - HOLD_THRESHOLD) / (1 - HOLD_THRESHOLD))
+
+        // Notify parent active chapter cleanly (switch label once morph crosses halfway)
+        const nearest = morphT > 0.55 ? toIdx : fromIdx
         if (nearest !== activeIdxRef.current) {
           activeIdxRef.current = nearest
           onActiveChange(nearest)
@@ -225,43 +235,45 @@ export function ParticleRoomMorph({
         const cellH = frameH / ROWS
         const radius = vw < 640 ? 20 : 28
 
-        // Bell curve peaking at mid-transition (rawT = 0.5)
-        const morphBell = Math.sin(rawT * Math.PI)
-        // Sharp photo rests at 0 and 1, dissolves smoothly into particles as soon as you scroll
-        const sharpAlphaFrom = Math.max(0, 1 - rawT * 4.2)
-        const sharpAlphaTo = Math.max(0, 1 - (1 - rawT) * 4.2)
+        // Bell curve strictly inside the 70–100% morph window
+        const morphBell = Math.sin(morphT * Math.PI)
+        // Sharp photo stays at full opacity throughout 0–70% scroll
+        const sharpAlphaFrom =
+          morphT === 0 ? 1 : Math.max(0, 1 - morphT * 4.5)
+        const sharpAlphaTo =
+          morphT === 0 ? 0 : Math.max(0, 1 - (1 - morphT) * 4.5)
 
-        // Subtle soft ground shadow under the centered floating room
+        // Very soft daylight shadow under the centered floating room
         const restStrength = Math.max(sharpAlphaFrom, sharpAlphaTo)
         if (restStrength > 0.05) {
           ctx.save()
-          ctx.globalAlpha = restStrength * 0.22
-          ctx.fillStyle = '#141916'
-          ctx.filter = 'blur(26px)'
+          ctx.globalAlpha = restStrength * 0.14
+          ctx.fillStyle = '#2A2F2C'
+          ctx.filter = 'blur(24px)'
           ctx.beginPath()
-          ctx.roundRect(frameX + 18, frameY + 28, frameW - 36, frameH - 12, radius)
+          ctx.roundRect(frameX + 18, frameY + 24, frameW - 36, frameH - 12, radius)
           ctx.fill()
           ctx.restore()
         }
 
         // Draw crisp resting room photography
-        if (fromIdx === toIdx) {
+        if (fromIdx === toIdx || morphT === 0) {
           drawRoundedImage(ctx, sampled[fromIdx].img, frameX, frameY, frameW, frameH, radius, 1)
         } else {
           drawRoundedImage(ctx, sampled[fromIdx].img, frameX, frameY, frameW, frameH, radius, sharpAlphaFrom)
           drawRoundedImage(ctx, sampled[toIdx].img, frameX, frameY, frameW, frameH, radius, sharpAlphaTo)
         }
 
-        // Draw living shattering / swirling particles whenever transitioning OR hovering
-        const showParticles = !reduceMotion && (morphBell > 0.015 || (pointer.active && restStrength < 0.995))
+        // Draw shattering / swirling particles strictly past 70% scroll threshold
+        const showParticles = !reduceMotion && morphT > 0 && morphT < 1 && morphBell > 0.01
         if (showParticles) {
           const fromData = sampled[fromIdx]
           const toData = sampled[toIdx]
           const spreadX = Math.min(vw * 0.42, 420)
           const spreadY = Math.min(vh * 0.34, 290)
 
-          // Particle opacity peeks in rapidly right as crisp photo fades out
-          const baseAlpha = Math.min(1, morphBell * 2.8)
+          // Particle opacity snaps in cleanly as crisp photo dissolves
+          const baseAlpha = Math.min(1, morphBell * 3.0)
 
           for (let i = 0; i < COUNT; i++) {
             const col = i % COLS
@@ -269,7 +281,7 @@ export function ParticleRoomMorph({
 
             // Per-particle staggered start so the room peels apart organically
             const d = delaySeed[i]
-            const localT = Math.max(0, Math.min(1, (rawT - d * 0.42) / (1 - d * 0.42)))
+            const localT = Math.max(0, Math.min(1, (morphT - d * 0.35) / (1 - d * 0.35)))
             // Smooth ease-in-out cubic
             const ease =
               localT < 0.5
@@ -323,9 +335,9 @@ export function ParticleRoomMorph({
         }
 
         // Fallback calm crossfade for reduced motion users
-        if (reduceMotion && fromIdx !== toIdx) {
-          drawRoundedImage(ctx, sampled[fromIdx].img, frameX, frameY, frameW, frameH, radius, 1 - rawT)
-          drawRoundedImage(ctx, sampled[toIdx].img, frameX, frameY, frameW, frameH, radius, rawT)
+        if (reduceMotion && fromIdx !== toIdx && morphT > 0) {
+          drawRoundedImage(ctx, sampled[fromIdx].img, frameX, frameY, frameW, frameH, radius, 1 - morphT)
+          drawRoundedImage(ctx, sampled[toIdx].img, frameX, frameY, frameW, frameH, radius, morphT)
         }
 
         rafId = requestAnimationFrame(render)
